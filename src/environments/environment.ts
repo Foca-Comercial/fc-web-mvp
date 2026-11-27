@@ -7,4 +7,6 @@
 export const environment = {
 	production: false,
 	apiUrl: '/api/v1',
+	// Stream del tiempo real: en desarrollo también por el proxy
+	realtimeApiUrl: '/api/v1',
 };

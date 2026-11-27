@@ -260,6 +260,12 @@
 						@if (summary()) {
 							<span>{{ summary() }}</span>
 						}
+						@if (live()) {
+							<span class="inline-flex items-center gap-1.5 font-semibold text-success-700" title="Los cambios de las demás usuarias se ven al instante">
+								<span class="size-2 rounded-full bg-success-500" aria-hidden="true"></span>
+								En vivo
+							</span>
+						}
 						@if (lastUpdated(); as updatedAt) {
 							<span>Actualizado a las {{ updatedAt | bogotaDate: timeOptions }}</span>
 						}

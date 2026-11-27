@@ -5,7 +5,13 @@
 // de día permite ver los pedidos PROGRAMADOS de días posteriores (hasta 60 días adelante).
 // De un día futuro se ven y se editan, pero no se despachan hasta su día. La API entrega el
 // día completo sin paginar, así que la búsqueda, los filtros y la paginación se hacen aquí
-// (ver order-board.utils). Se refresca solo cada minuto, sin molestar con alertas.
+// (ver order-board.utils).
+//
+// Tiempo real: lo que hacen las demás usuarias (pedidos nuevos, despachos, entregas,
+// cancelaciones, ediciones) llega por RealtimeService y el tablero recarga el día al
+// instante, sin alertas (ver board-realtime.utils). Si la conexión se cae, vuelve al
+// refresco de cada minuto hasta reconectarse; con la conexión en vivo queda uno de
+// respaldo cada 5 minutos.
 //
 // Acciones por fila (ver reglas en order-actions.utils):
 //   - Pendiente: ver detalle, despachar → pasa a la pestaña de despachados y, si el pedido lleva
@@ -20,7 +26,8 @@
 // productos y la hora de un pendiente se hace dentro del detalle.
 
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, linkedSignal, signal } from '@angular/core';
-import { forkJoin, firstValueFrom } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { debounceTime, filter, forkJoin, firstValueFrom } from 'rxjs';
 
 import { DataTableComponent } from '@components/Shared/data-table/data-table.component';
 import { EmptyStateComponent } from '@components/Shared/empty-state/empty-state.component';
@@ -46,6 +53,8 @@ import { ApiAlertService } from '@core/Service/Alerts/api-alert.service';
 import { ClockService } from '@core/Service/Clock/clock.service';
 import { OrderReceiptService } from '@core/Service/CoreModule/order-receipt.service';
 import { OrderService } from '@core/Service/CoreModule/order.service';
+import { RealtimeService } from '@core/Service/Realtime/realtime.service';
+import { OFFLINE_REFRESH_MS, REALTIME_DEBOUNCE_MS, affectsBoardDay, autoRefreshDue } from '@core/Utils/board-realtime.utils';
 import { formatIsoDateLong, todayBogota } from '@core/Utils/date.utils';
 import { orderCapabilities } from '@core/Utils/order-actions.utils';
 import {
@@ -73,9 +82,6 @@ import { isScheduled, maxScheduleDate, scheduleError } from '@core/Utils/schedul
 type BoardTab = 'pending' | 'dispatched';
 // 'change' = recarga tras una acción del usuario: sin alertas como 'silent', pero nunca se descarta
 type LoadMode = 'initial' | 'manual' | 'silent' | 'change';
-
-// Cada cuánto se vuelve a pedir el tablero sin que el usuario haga nada
-const AUTO_REFRESH_MS = 60_000;
 
 @Component({
 	selector: 'app-orders-board',
@@ -108,6 +114,7 @@ export class OrdersBoardComponent {
 	private readonly alert = inject(AlertService);
 	private readonly receipt = inject(OrderReceiptService);
 	protected readonly clock = inject(ClockService);
+	private readonly realtime = inject(RealtimeService);
 
 	// ----- Datos -----
 	private readonly pendingRows = signal<OrderSummary[]>([]);
@@ -117,6 +124,8 @@ export class OrdersBoardComponent {
 	protected readonly loadFailed = signal(false); // la primera carga falló: no hay nada que mostrar
 	protected readonly stale = signal(false); // la última actualización falló: se ven datos viejos
 	protected readonly lastUpdated = signal<Date | null>(null);
+	// Conexión de tiempo real abierta: los cambios de las demás usuarias llegan al instante
+	protected readonly live = computed(() => this.realtime.state() === 'open');
 	private inFlight = false;
 	private reloadQueued = false; // se pidió recargar mientras otra carga estaba en curso
 
@@ -215,9 +224,21 @@ export class OrdersBoardComponent {
 	constructor() {
 		void this.load('initial');
 
+		// Tiempo real: recarga el día que se ve cuando la API avisa que cambió. 'change' (y no
+		// 'silent') para que un aviso que llega mientras otra carga está en curso no se pierda.
+		this.realtime
+			.listen()
+			.pipe(
+				filter((message) => affectsBoardDay(message, this.day())),
+				debounceTime(REALTIME_DEBOUNCE_MS),
+				takeUntilDestroyed()
+			)
+			.subscribe(() => void this.load('change'));
+
+		// Respaldo: cada minuto se revisa si toca recargar (1 min sin conexión, 5 min en vivo)
 		const timer = setInterval(() => {
-			if (!document.hidden) void this.load('silent');
-		}, AUTO_REFRESH_MS);
+			if (!document.hidden && autoRefreshDue(this.lastUpdated(), Date.now(), this.live())) void this.load('silent');
+		}, OFFLINE_REFRESH_MS);
 		inject(DestroyRef).onDestroy(() => clearInterval(timer));
 
 		// Si tras un refresco la zona o el domiciliario elegidos ya no existen, se limpian:
@@ -257,10 +278,10 @@ export class OrdersBoardComponent {
 		this.setDay(this.today);
 	}
 
-	// Al volver a la pestaña del navegador, se actualiza si los datos ya tienen más de un minuto
+	// Al volver a la pestaña del navegador, se actualiza si ya tocaba el refresco de respaldo
 	protected onVisibilityChange(): void {
 		const last = this.lastUpdated();
-		if (!document.hidden && last && Date.now() - last.getTime() >= AUTO_REFRESH_MS) void this.load('silent');
+		if (!document.hidden && last && autoRefreshDue(last, Date.now(), this.live())) void this.load('silent');
 	}
 
 	private async load(mode: LoadMode): Promise<void> {

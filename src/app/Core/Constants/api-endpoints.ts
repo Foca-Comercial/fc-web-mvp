@@ -7,6 +7,9 @@
 import { environment } from '@env/environment';
 
 const API = environment.apiUrl;
+// El stream del tiempo real puede ir a otra URL (en producción, directo a la API: el rewrite
+// del static site de Render agrupa la respuesta en bloques)
+const REALTIME_API = environment.realtimeApiUrl;
 
 export const API_ENDPOINTS = {
 	// Auth
@@ -40,6 +43,9 @@ export const API_ENDPOINTS = {
 	clientRoutes: `${API}/client_routes`,
 	archive: `${API}/archive`,
 	drivers: `${API}/drivers`,
+
+	// Tiempo real (SSE). Se lee con fetch, no con HttpClient: no pasa por el interceptor
+	realtimeStream: `${REALTIME_API}/events/stream`,
 } as const;
 
 // Endpoints de auth que nunca llevan Bearer ni disparan el refresh automático
