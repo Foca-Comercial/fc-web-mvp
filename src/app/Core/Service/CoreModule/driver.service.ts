@@ -10,6 +10,7 @@ import {
 	DriverAssignmentCreate,
 	DriverAssignmentUpdate,
 	DriverCreate,
+	DriverPasswordReset,
 	DriverUpdate,
 	NextSellerCode,
 } from '@core/Models/CoreModule/driver.model';
@@ -37,6 +38,11 @@ export class DriverService {
 	// Editar, desactivar ({ active: false }) o reactivar ({ active: true })
 	update(idUser: number, changes: DriverUpdate): Observable<DriverAdminRow> {
 		return this.http.patch<DriverAdminRow>(`${this.baseUrl}/${idUser}`, changes);
+	}
+
+	// Restablece la contraseña (sin `password`: el número de documento) y cierra sus sesiones
+	resetPassword(idUser: number, payload: DriverPasswordReset): Observable<void> {
+		return this.http.put<void>(`${this.baseUrl}/${idUser}/password`, payload);
 	}
 
 	// ----- Asignaciones -----

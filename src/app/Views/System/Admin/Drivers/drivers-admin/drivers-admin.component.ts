@@ -4,10 +4,12 @@
 // Domiciliarios = usuarios con rol VENDEDOR. Cada uno tiene una asignación por vehículo
 // que maneja, con su propio código de vendedor (el que ve Siigo y el selector del pedido).
 //
-// - Listado paginado en la API (GET /drivers/admin) con ServerTable: búsqueda por nombre
-//   o código y filtro de estado (activos por defecto).
-// - Crear y editar los datos de la persona en un modal (<app-driver-form>). Al crear, la
-//   API arma el usuario con la contraseña inicial y el rol VENDEDOR.
+// - Listado paginado en la API (GET /drivers/admin) con ServerTable: búsqueda por nombre,
+//   código o documento y filtro de estado (activos por defecto).
+// - Crear y editar en un modal (<app-driver-form>). Al crear, la API arma el usuario
+//   "us" + documento con el documento como contraseña y el rol VENDEDOR; se muestran
+//   las credenciales para entregárselas. Al editar se cambia el usuario y, debajo, se
+//   restablece la contraseña (<app-driver-password>): no se pueden consultar.
 // - Asignaciones (vehículo + código) en otro modal (<app-driver-assignments>).
 // - Desactivar / reactivar: sus asignaciones dejan de ofrecerse al asignar pedidos. Un
 //   domiciliario protegido (con otro rol o vendedor por defecto) no se desactiva aquí.
@@ -28,6 +30,7 @@ import { StatusBadgeComponent } from '@components/Shared/status-badge/status-bad
 import { SortHeaderComponent } from '@components/Shared/sort-header/sort-header.component';
 import { DriverAssignmentsComponent } from '@components/System/Admin/driver-assignments/driver-assignments.component';
 import { DriverFormComponent } from '@components/System/Admin/driver-form/driver-form.component';
+import { DriverPasswordComponent } from '@components/System/Admin/driver-password/driver-password.component';
 import { DriverAdminFilters, DriverAdminRow } from '@core/Models/CoreModule/driver.model';
 import { AlertService } from '@core/Service/Alerts/alert.service';
 import { ApiAlertService } from '@core/Service/Alerts/api-alert.service';
@@ -45,6 +48,7 @@ import { PAGE_SIZE_OPTIONS } from '@core/Utils/order-board.utils';
 		DataTableComponent,
 		DriverAssignmentsComponent,
 		DriverFormComponent,
+		DriverPasswordComponent,
 		EmptyStateComponent,
 		FilterSelectComponent,
 		IconButtonComponent,
@@ -116,17 +120,25 @@ export class DriversAdminComponent {
 		this.formOpen.set(true);
 	}
 
-	protected onSaved(driver: DriverAdminRow): void {
+	protected async onSaved(driver: DriverAdminRow): Promise<void> {
 		const created = this.editing() === null;
 		this.formOpen.set(false);
 		this.table.reload();
-		if (created) {
-			// Recién creado no tiene vehículos: se abren sus asignaciones para agregarlos
-			this.alert.toast(`Domiciliario creado · usuario ${driver.username}`);
-			this.openAssignments(driver);
-		} else {
+		if (!created) {
 			this.alert.toast('Cambios guardados');
+			return;
 		}
+		// Credenciales para entregárselas (la contraseña inicial es su documento). Se espera a
+		// que el modal se cierre: una alerta quedaría detrás del <dialog>.
+		await new Promise((resolve) => setTimeout(resolve));
+		await this.alert.custom({
+			icon: 'success',
+			title: 'Domiciliario creado',
+			html: credentialsHtml(driver),
+			confirmButtonText: 'Agregar vehículos',
+		});
+		// Recién creado no tiene vehículos: se abren sus asignaciones para agregarlos
+		this.openAssignments(driver);
 	}
 
 	// ----- Asignaciones -----
@@ -161,4 +173,14 @@ export class DriversAdminComponent {
 		);
 		if (result.ok) this.table.reload();
 	}
+}
+
+function credentialsHtml(driver: DriverAdminRow): string {
+	const username = escapeHtml(driver.username);
+	const password = escapeHtml(driver.document_number ?? '');
+	return (
+		`Entrégale sus credenciales:<br>` +
+		`Usuario: <strong>${username}</strong><br>` +
+		`Contraseña: <strong>${password}</strong> (su número de documento)`
+	);
 }

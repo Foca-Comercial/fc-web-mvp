@@ -37,6 +37,62 @@
 		</div>
 
 		<div>
+			<label for="driver-document" class="form-label">{{ isEdit() ? 'Número de documento (opcional)' : 'Número de documento' }}</label>
+			<input
+				id="driver-document"
+				type="text"
+				inputmode="numeric"
+				autocomplete="off"
+				appNumericInput
+				class="form-input"
+				placeholder="1075234567"
+				[maxDigits]="documentDigits"
+				[value]="draft().document"
+				[disabled]="saving()"
+				[attr.aria-invalid]="submitted() && errors().document ? 'true' : null"
+				(input)="patchDraft({ document: $any($event.target).value })"
+			/>
+			@if (submitted() && errors().document; as message) {
+				<p class="form-error">{{ message }}</p>
+			} @else if (isEdit()) {
+				<p class="mt-1 text-xs text-slate-500">Cambiarlo no cambia su usuario ni su contraseña.</p>
+			}
+		</div>
+
+		@if (isEdit()) {
+			<div>
+				<label for="driver-username" class="form-label">Usuario</label>
+				<input
+					id="driver-username"
+					type="text"
+					autocomplete="off"
+					autocapitalize="none"
+					spellcheck="false"
+					class="form-input lowercase"
+					[maxLength]="maxUsername"
+					[value]="draft().username"
+					[disabled]="saving()"
+					[attr.aria-invalid]="submitted() && errors().username ? 'true' : null"
+					(input)="patchDraft({ username: $any($event.target).value })"
+				/>
+				@if (submitted() && errors().username; as message) {
+					<p class="form-error">{{ message }}</p>
+				} @else if (suggestedUsername(); as suggestion) {
+					<p class="mt-1 text-xs text-slate-500">
+						<button
+							type="button"
+							class="font-semibold text-brand-700 underline-offset-2 hover:underline"
+							[disabled]="saving()"
+							(click)="patchDraft({ username: suggestion })"
+						>
+							Usar {{ suggestion }}
+						</button>
+					</p>
+				}
+			</div>
+		}
+
+		<div>
 			<label for="driver-phone" class="form-label">Teléfono (opcional)</label>
 			<input
 				id="driver-phone"
@@ -75,14 +131,15 @@
 		</div>
 	</div>
 
-	@if (isEdit()) {
+	@if (!isEdit()) {
 		<p class="text-xs text-slate-500">
-			Usuario: <strong class="text-slate-700">{{ driver()?.username }}</strong> (no cambia al editar el nombre).
-		</p>
-	} @else {
-		<p class="text-xs text-slate-500">
-			Se crea su usuario (nombre.apellido) con la contraseña inicial y el rol de vendedor. Después agrégale sus vehículos
-			con un código para cada uno.
+			@if (newUsername(); as username) {
+				Iniciará sesión con el usuario <strong class="text-slate-700">{{ username }}</strong> y su número de documento como
+				contraseña.
+			} @else {
+				Su usuario será «us» + su número de documento, y el documento su contraseña.
+			}
+			Después agrégale sus vehículos con un código para cada uno.
 		</p>
 	}
 

@@ -28,7 +28,7 @@
 
 		<div class="grid gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
 			<app-search-input
-				placeholder="Buscar por nombre o código"
+				placeholder="Buscar por nombre, código o documento"
 				ariaLabel="Buscar domiciliarios por nombre o código"
 				[value]="table.filters().search"
 				(valueChange)="setSearch($event)"
@@ -64,7 +64,14 @@
 								<td class="font-bold tabular-nums text-slate-500">{{ (table.firstRowNumber() + i).toString().padStart(3, '0') }}</td>
 								<td>
 									<span class="block font-bold text-slate-900">{{ fullName(row) }}</span>
-									<span class="block text-xs text-slate-500">{{ row.username }}</span>
+									<span class="block text-xs text-slate-500">
+										{{ row.username }}
+										@if (row.document_number) {
+											· Doc. {{ row.document_number }}
+										} @else {
+											· <span class="text-warning-700">sin documento</span>
+										}
+									</span>
 								</td>
 								<td class="tabular-nums">{{ row.phone ?? '—' }}</td>
 								<td>
@@ -164,6 +171,9 @@
 <app-modal [title]="formTitle()" [(open)]="formOpen" maxWidth="max-w-2xl">
 	@if (formOpen()) {
 		<app-driver-form [driver]="editing()" (saved)="onSaved($event)" (cancelled)="formOpen.set(false)" />
+		@if (editing(); as driver) {
+			<app-driver-password class="mt-6 block" [driver]="driver" />
+		}
 	}
 </app-modal>
 
