@@ -43,6 +43,8 @@ export const API_ENDPOINTS = {
 	clientRoutes: `${API}/client_routes`,
 	archive: `${API}/archive`,
 	drivers: `${API}/drivers`,
+	// Vista del domiciliario: sus pedidos de hoy (rol VENDEDOR)
+	driverOrders: `${API}/drivers/me/orders`,
 
 	// Tiempo real (SSE). Se lee con fetch, no con HttpClient: no pasa por el interceptor
 	realtimeStream: `${REALTIME_API}/events/stream`,

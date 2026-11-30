@@ -25,6 +25,9 @@ export const APP_ROUTES = {
 	HISTORY: '/historico',
 	CLOSURE: '/cierre',
 
+	// Domiciliario (VENDEDOR): su única vista
+	DELIVERIES: '/mis-entregas',
+
 	// Panel de administración
 	ADMIN,
 	ADMIN_CLIENTS: `${ADMIN}/${ADMIN_PATHS.CLIENTS}`,

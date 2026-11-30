@@ -5,12 +5,16 @@
 // ven, los mismos que exige su endpoint en la API (ADMINISTRADOR siempre pasa).
 // Cada vista se carga bajo demanda (`loadComponent` / `loadChildren` de su carpeta).
 
+import { inject } from '@angular/core';
 import { Routes } from '@angular/router';
 import { roleGuard, roleMatchGuard } from '@core/Guards/role.guard';
 import { ROLES } from '@core/Constants/roles';
+import { AuthService } from '@core/Service/Auth/auth.service';
+import { RoleRedirectService } from '@core/Service/Auth/role-redirect.service';
 import { SystemShellComponent } from './system-shell/system-shell.component';
 
 const MANAGER = [ROLES.COMMERCIAL_MANAGER];
+const SELLER = [ROLES.SELLER];
 
 export const SYSTEM_ROUTES: Routes = [
 	{
@@ -50,6 +54,15 @@ export const SYSTEM_ROUTES: Routes = [
 				data: { roles: MANAGER, title: 'Cierre del día' },
 			},
 			{
+				// Vista del domiciliario (celular): sus pedidos de hoy y marcarlos entregados
+				path: 'mis-entregas',
+				title: 'Mis entregas · Foca Comercial',
+				loadComponent: () =>
+					import('./Deliveries/my-deliveries/my-deliveries.component').then((m) => m.MyDeliveriesComponent),
+				canActivate: [roleGuard],
+				data: { roles: SELLER, title: 'Mis entregas' },
+			},
+			{
 				// Panel de administración. Sin roles declarados → solo ADMINISTRADOR (seguro
 				// por defecto). canMatch en vez de canActivate: si no tiene el rol, el chunk
 				// del panel ni se descarga. Las subsecciones viven en Admin/admin.routes.ts.
@@ -57,7 +70,12 @@ export const SYSTEM_ROUTES: Routes = [
 				canMatch: [roleMatchGuard],
 				loadChildren: () => import('./Admin/admin.routes').then((m) => m.ADMIN_ROUTES),
 			},
-			{ path: '', pathMatch: 'full', redirectTo: 'pedidos' },
+			// Inicio según el rol (gestor y administrador: pedidos; domiciliario: sus entregas)
+			{
+				path: '',
+				pathMatch: 'full',
+				redirectTo: () => inject(RoleRedirectService).homeFor(inject(AuthService).roles()),
+			},
 		],
 	},
 ];

@@ -16,7 +16,7 @@ export type RoleName = (typeof ROLES)[keyof typeof ROLES];
 export const ROLE_LABELS: Record<string, string> = {
 	[ROLES.ADMIN]: 'Administrador',
 	[ROLES.COMMERCIAL_MANAGER]: 'Gestor comercial',
-	[ROLES.SELLER]: 'Vendedor',
+	[ROLES.SELLER]: 'Domiciliario',
 };
 
 export function roleLabel(role: string): string {

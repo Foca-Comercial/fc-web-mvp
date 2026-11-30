@@ -12,10 +12,11 @@ export class RoleRedirectService {
 	private readonly router = inject(Router);
 
 	// Orden de prioridad: el primer rol que tenga el usuario define su inicio.
-	// VENDEDOR (domiciliario) aún no opera en la web: no tiene inicio propio.
+	// VENDEDOR (domiciliario) entra a su única vista, Mis entregas.
 	private readonly homeByRole: readonly [string, string][] = [
 		[ROLES.ADMIN, APP_ROUTES.ORDERS],
 		[ROLES.COMMERCIAL_MANAGER, APP_ROUTES.ORDERS],
+		[ROLES.SELLER, APP_ROUTES.DELIVERIES],
 	];
 
 	homeFor(roles: readonly string[]): string {

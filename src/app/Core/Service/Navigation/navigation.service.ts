@@ -40,6 +40,9 @@ export interface NavigationItem {
 	route: string | null;
 	roles: readonly string[]; // vacío = solo ADMINISTRADOR
 	children?: readonly NavigationChild[]; // con hijos = grupo desplegable
+	// Solo para quien tiene el rol de verdad, sin el bypass del ADMINISTRADOR (p. ej. Mis
+	// entregas: el administrador no reparte pedidos)
+	exclusive?: boolean;
 }
 
 export interface NavigationSection {
@@ -55,9 +58,19 @@ const SECTIONS: readonly { id: NavigationSectionId; label: string }[] = [
 ];
 
 const MANAGER = [ROLES.COMMERCIAL_MANAGER];
+const SELLER = [ROLES.SELLER];
 const ADMIN_ONLY: readonly string[] = [];
 
 const NAVIGATION: readonly NavigationItem[] = [
+	{
+		id: 'deliveries',
+		label: 'Mis entregas',
+		icon: 'truck',
+		section: 'operation',
+		route: APP_ROUTES.DELIVERIES,
+		roles: SELLER,
+		exclusive: true,
+	},
 	{ id: 'orders', label: 'Tablero de Despachos', icon: 'truck', section: 'operation', route: APP_ROUTES.ORDERS, roles: MANAGER },
 	{ id: 'routes', label: 'Rutas Constantes', icon: 'map-pin', section: 'operation', route: APP_ROUTES.ROUTES, roles: MANAGER },
 	{ id: 'closure', label: 'Cierres y Reportes', icon: 'clipboard-document-check', section: 'traceability', route: APP_ROUTES.CLOSURE, roles: MANAGER },
@@ -101,8 +114,10 @@ export class NavigationService {
 	// Ítems visibles para el usuario actual (se recalcula si cambian sus roles). En los
 	// grupos se filtran también los hijos, y un grupo sin hijos visibles no se muestra.
 	readonly items = computed<NavigationItem[]>(() => {
-		this.auth.roles(); // dependencia explícita del signal
-		return NAVIGATION.filter((item) => this.auth.hasAnyRole(item.roles))
+		const own = this.auth.roles(); // también es la dependencia del signal
+		return NAVIGATION.filter((item) =>
+			item.exclusive ? item.roles.some((role) => own.includes(role)) : this.auth.hasAnyRole(item.roles)
+		)
 			.map((item) =>
 				item.children ? { ...item, children: item.children.filter((child) => this.auth.hasAnyRole(child.roles)) } : item
 			)

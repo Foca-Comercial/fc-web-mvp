@@ -1,0 +1,191 @@
+<section class="mx-auto max-w-3xl space-y-3">
+	<!-- Encabezado: búsqueda, zona y actualizar -->
+	<div class="space-y-3 rounded-2xl bg-white p-4 shadow-card">
+		<div class="flex items-center justify-between gap-3">
+			<div class="min-w-0">
+				<h1 class="text-lg font-bold text-brand-950 sm:text-xl">Mis entregas de hoy</h1>
+				<p class="flex flex-wrap items-center gap-x-3 text-xs text-slate-500" aria-live="polite">
+					@if (live()) {
+						<span class="inline-flex items-center gap-1.5 font-semibold text-success-700">
+							<span class="size-2 rounded-full bg-success-500" aria-hidden="true"></span>
+							En vivo
+						</span>
+					}
+					@if (lastUpdated(); as updatedAt) {
+						<span>Actualizado a las {{ updatedAt | bogotaDate: timeOptions }}</span>
+					}
+					@if (stale()) {
+						<span class="font-semibold text-warning-700">No se pudo actualizar</span>
+					}
+				</p>
+			</div>
+			<button app-icon-button icon="arrow-path" label="Actualizar mis pedidos" [disabled]="refreshing() || loading()" (click)="refresh()"></button>
+		</div>
+		<div class="grid gap-3 sm:grid-cols-2">
+			<app-search-input placeholder="Buscar cliente" ariaLabel="Buscar por nombre del cliente" [(value)]="search" />
+			<app-filter-select label="Zona" allLabel="Todas las zonas" [options]="zoneOptions()" [(value)]="zone" />
+		</div>
+	</div>
+
+	<!-- Pestañas + lista -->
+	<div>
+		<app-tabs [tabs]="tabs()" [selected]="tab()" (selectedChange)="setTab($event)" idPrefix="deliveries-tab" />
+		<div
+			class="space-y-3 rounded-b-2xl bg-white p-3 shadow-card sm:p-4"
+			role="tabpanel"
+			[id]="'deliveries-tab-panel-' + tab()"
+			[attr.aria-labelledby]="'deliveries-tab-' + tab()"
+			[attr.aria-busy]="refreshing()"
+		>
+			@if (loading()) {
+				@for (placeholder of [1, 2, 3]; track placeholder) {
+					<div class="h-32 animate-pulse rounded-xl bg-slate-100" aria-hidden="true"></div>
+				}
+			} @else if (loadFailed()) {
+				<app-empty-state icon="exclamation-triangle" title="No se pudieron cargar tus pedidos" description="Revisa tu conexión e inténtalo de nuevo.">
+					<button type="button" class="btn-secondary" (click)="refresh()">Reintentar</button>
+				</app-empty-state>
+			} @else {
+				@for (row of visible(); track row.id_order) {
+					<article class="rounded-xl border border-slate-200 p-4" [class.bg-slate-50]="!isPending(row)">
+						<div class="flex items-start justify-between gap-3">
+							<div class="min-w-0">
+								<p class="text-xs font-bold tabular-nums text-slate-500">
+									Pedido {{ row.purchase_order }} · {{ row.zone_name }}
+								</p>
+								<h2 class="text-base font-bold text-slate-900">{{ row.client_name }}</h2>
+								<p class="text-sm text-slate-600">
+									{{ row.client_address ?? 'Sin dirección registrada' }} · {{ row.neighborhood_name }}
+								</p>
+							</div>
+							@if (isPending(row)) {
+								<app-status-badge tone="pending" class="shrink-0">
+									@if (row.estimated_delivery) {
+										{{ row.estimated_delivery | apiTime }}
+									} @else {
+										Por entregar
+									}
+								</app-status-badge>
+							} @else {
+								<app-status-badge tone="done" class="shrink-0">Entregado {{ row.delivery_time | apiTime }}</app-status-badge>
+							}
+						</div>
+
+						<p class="mt-2 text-sm text-slate-700">{{ row.products }}</p>
+						@if (row.observations) {
+							<p class="mt-2 rounded-lg bg-warning-50 px-3 py-2 text-sm text-warning-800">{{ row.observations }}</p>
+						}
+
+						<div class="mt-3 flex flex-wrap items-center justify-between gap-3">
+							<p class="text-sm">
+								<strong class="text-base tabular-nums text-slate-900">{{ row.order_total | cop }}</strong>
+								@if (row.payment_method === CASH && isPending(row)) {
+									<span class="ml-1 font-semibold text-warning-700">· Cobrar en efectivo</span>
+								} @else {
+									<span class="ml-1 text-slate-500">· {{ paymentLabels[row.payment_method] }}</span>
+								}
+							</p>
+							<div class="flex w-full gap-2 sm:w-auto">
+								@if (phoneHref(row.client_phone); as href) {
+									<a class="btn-secondary px-3" [href]="href" [attr.aria-label]="'Llamar a ' + row.client_name">
+										<app-icon name="phone" size="size-4" />
+									</a>
+								}
+								<button type="button" class="btn-secondary flex-1 sm:flex-none" (click)="openDetail(row)">Detalle</button>
+								@if (isPending(row)) {
+									<button type="button" class="btn-primary flex-1 sm:flex-none" (click)="deliver(row)">
+										<app-icon name="check-circle" size="size-4" />
+										Entregado
+									</button>
+								}
+							</div>
+						</div>
+					</article>
+				} @empty {
+					@if (hasFilters()) {
+						<app-empty-state icon="magnifying-glass" title="Ningún pedido coincide" description="Prueba con otro nombre o con todas las zonas.">
+							<button type="button" class="btn-secondary" (click)="clearFilters()">Quitar filtros</button>
+						</app-empty-state>
+					} @else if (tab() === 'pending') {
+						<app-empty-state icon="truck" title="No tienes pedidos por entregar" description="Cuando te despachen un pedido aparecerá aquí al instante." />
+					} @else {
+						<app-empty-state icon="check-circle" title="Aún no has entregado pedidos hoy" />
+					}
+				}
+			}
+		</div>
+	</div>
+</section>
+
+<!-- Detalle del pedido -->
+<app-modal [title]="detailTitle()" [(open)]="detailOpen" maxWidth="max-w-lg">
+	@if (detailOpen() && detail(); as order) {
+		<div class="space-y-4 text-sm">
+			<div>
+				<p class="text-base font-bold text-slate-900">{{ order.client_name }}</p>
+				<p class="text-slate-600">{{ order.client_address ?? 'Sin dirección registrada' }}</p>
+				<p class="text-slate-500">{{ order.neighborhood_name }} · {{ order.zone_name }}</p>
+				@if (phoneHref(order.client_phone); as href) {
+					<a class="mt-2 inline-flex items-center gap-1.5 font-semibold text-brand-700" [href]="href">
+						<app-icon name="phone" size="size-4" />
+						{{ order.client_phone }}
+					</a>
+				}
+			</div>
+
+			@if (order.observations) {
+				<p class="rounded-lg bg-warning-50 px-3 py-2 text-warning-800">{{ order.observations }}</p>
+			}
+
+			@if (detailError()) {
+				<p class="font-semibold text-danger-700" role="alert">
+					No se pudo cargar el detalle. Puede que este pedido ya no esté asignado a ti.
+				</p>
+			} @else if (detailLoading()) {
+				<div class="h-24 animate-pulse rounded-lg bg-slate-100" aria-hidden="true"></div>
+			} @else {
+				<ul class="divide-y divide-slate-200 rounded-lg border border-slate-200">
+					@for (product of order.items; track $index) {
+						<li class="flex items-center justify-between gap-3 px-3 py-2">
+							<span>
+								<strong class="tabular-nums">{{ product.cant }}</strong> × {{ product.product_name }}
+							</span>
+							<span class="tabular-nums text-slate-600">{{ product.subtotal | cop }}</span>
+						</li>
+					}
+				</ul>
+			}
+
+			<dl class="grid grid-cols-2 gap-x-4 gap-y-2">
+				<dt class="text-slate-500">Total</dt>
+				<dd class="text-right text-base font-bold tabular-nums text-slate-900">{{ order.order_total | cop }}</dd>
+				<dt class="text-slate-500">Pago</dt>
+				<dd class="text-right font-semibold" [class.text-warning-700]="order.payment_method === CASH && isPending(order)">
+					{{ paymentLabels[order.payment_method] }}
+				</dd>
+				@if (order.estimated_delivery) {
+					<dt class="text-slate-500">Hora estimada</dt>
+					<dd class="text-right tabular-nums">{{ order.estimated_delivery | apiTime }}</dd>
+				}
+				@if (order.dispatch_time) {
+					<dt class="text-slate-500">Despachado</dt>
+					<dd class="text-right tabular-nums">{{ order.dispatch_time | apiTime }}</dd>
+				}
+				@if (order.delivery_time) {
+					<dt class="text-slate-500">Entregado</dt>
+					<dd class="text-right tabular-nums">{{ order.delivery_time | apiTime }}</dd>
+				}
+			</dl>
+
+			<div class="flex gap-3 border-t border-slate-200 pt-4">
+				<button type="button" class="btn-secondary flex-1" (click)="detailOpen.set(false)">Cerrar</button>
+				@if (isPending(order) && !detailError()) {
+					<button type="button" class="btn-primary flex-1" (click)="deliver(order)">
+						<app-icon name="check-circle" size="size-4" />
+						Marcar entregado
+					</button>
+				}
+			</div>
+		</div>
+	}
+</app-modal>
